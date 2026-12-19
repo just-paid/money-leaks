@@ -1,9 +1,9 @@
 // Keeps a full copy of the app on the phone so it opens without internet.
 // VERSION is a fingerprint of the files below: run "npm run stamp" after changing any of them.
-const VERSION = 'e7185684fb87';
+const VERSION = '3682ecda1c1a';
 const FILES = [
   './', 'css/style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/forms.js', 'js/format.js', 'js/money.js', 'js/sheets.js', 'js/state.js', 'js/store.js', 'js/ui.js',
+  'js/app.js', 'js/forms.js', 'js/format.js', 'js/money.js', 'js/native.js', 'js/sheets.js', 'js/state.js', 'js/store.js', 'js/ui.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

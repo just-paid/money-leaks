@@ -61,7 +61,8 @@ let currencies;
 export function currencyOptions() {
   if (currencies) return currencies;
   const names = new Intl.DisplayNames(undefined, { type: 'currency' });
-  const codes = Intl.supportedValuesOf?.('currency') ?? ['USD', 'EUR', 'GBP', 'INR', 'NGN', 'KES', 'UGX', 'ZAR', 'CAD', 'AUD', 'BRL', 'MXN', 'PHP', 'JPY'];
+  const codes = Intl.supportedValuesOf?.('currency') ?? ('USD EUR GBP INR NGN KES UGX TZS RWF GHS ZAR ZMW BWP MWK MZN ETB XOF XAF EGP MAD DZD TND CAD AUD NZD BRL MXN ARS CLP COP PEN JMD TTD DOP '
+    + 'PHP IDR MYR SGD THB VND KRW JPY CNY HKD TWD PKR BDT LKR NPR AED SAR QAR KWD OMR BHD JOD ILS TRY CHF SEK NOK DKK PLN CZK HUF RON UAH RUB KZT').split(' '); // older phones
   currencies = codes.map(c => [c, `${names.of(c)} (${c})`]).sort((a, b) => a[1].localeCompare(b[1]));
   return currencies;
 }

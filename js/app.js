@@ -2,7 +2,8 @@
 import { h, icon, confirmSheet, sheet, toast, calm, blocks } from './ui.js';
 import * as app from './state.js';
 import * as store from './store.js';
-import { summary, loans, daysText, nextPayday, daysBetween } from './money.js';
+import { summary, forecast, loans, daysText, nextPayday, daysBetween } from './money.js';
+import { native } from './native.js';
 import { guessCurrency } from './format.js';
 import { moneyField, dateField, selectField, billsField, currencyOptions, PAY } from './forms.js';
 import { entrySheet, leakCard } from './sheets.js';
@@ -121,7 +122,7 @@ function restingLevel(el, level) {
     .map(r => [r.top - box.top - 12, r.bottom - box.top]).sort((a, b) => a[0] - b[0]);
   const bands = [];
   for (const [top, bottom] of lines) {
-    const last = bands.at(-1);
+    const last = bands[bands.length - 1];
     if (last && top <= last[1]) last[1] = Math.max(last[1], bottom); else bands.push([top, bottom]);
   }
   let y = (1 - level) * box.height;
@@ -142,13 +143,17 @@ function leakRow(l, hit) {
 function todayView(hit) {
   const state = get(), s = summary(state, today());
   const days = s.leaks.reduce((t, l) => t + (l.days ?? 0), 0);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const standalone = native || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const reminder = native && JSON.parse(native.reminder());
   return [
     h('main', { class: 'view' }, tank(s), h('div', { class: 'below' },
       !app.status.saved && h('p', { class: 'notice', role: 'alert' }, "This phone isn't letting the app save. Turn off private browsing or free up some space, or you'll lose what you add."),
       h('div', { class: 'heading' }, h('h2', {}, 'Leaks so far'), days ? h('span', { class: 'muted' }, `${daysText(days)} in all`) : null),
       s.leaks.length ? s.leaks.map(l => leakRow(l, hit))
         : h('p', { class: 'empty' }, 'Nothing has leaked yet. Log a bet, a night out or money you lend, and you’ll see what it costs in days.'),
+      reminder && !reminder.asked && h('div', { class: 'hint' },
+        h('p', {}, h('b', {}, 'Get your number every morning. '), 'A reminder at 8:00 with what you can spend that day, and a nudge on payday.'),
+        h('div', { class: 'row' }, btn('Turn on', () => native.setReminder(true, reminder.time), 'main'), btn('Not now', () => { native.setReminder(false, reminder.time); draw(); }))),
       !state.hintDone && state.entries.length >= 3 && h('div', { class: 'hint' },
         h('p', {}, h('b', {}, 'Keep your records safe. '), standalone ? 'Save a backup file now and then, in case you lose your phone.'
           : 'Browsers sometimes clear old data. Add this app to your home screen and save a backup file.'),
@@ -216,6 +221,7 @@ function planSheet() {
 
 async function backup() {
   const name = `money-leaks-backup-${today()}.json`;
+  if (native) { native.saveBackup(name, store.toBackup(get())); return; }
   const file = new File([store.toBackup(get())], name, { type: 'application/json' });
   try {
     if (navigator.maxTouchPoints && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
@@ -244,10 +250,17 @@ function settingsView() {
     set(store.changeCurrency(s, v));
     toast('Currency changed. Figures stay the same.', () => set(s));
   });
+  const reminder = native && JSON.parse(native.reminder());
   return h('main', { class: 'view page' }, h('h1', {}, 'Settings'),
     h('section', { class: 'group' }, currency.el, btn('Bills and payday', planSheet)),
+    reminder && h('section', { class: 'group' }, h('h2', {}, 'Morning reminder'),
+      h('p', { class: 'muted' }, 'What you can spend that day, and a nudge on payday. Android may deliver it a little late.'),
+      h('label', { class: 'switch' }, 'Remind me every morning',
+        h('input', { type: 'checkbox', role: 'switch', checked: reminder.on, onchange: e => native.setReminder(e.target.checked, reminder.time) })),
+      reminder.on && h('label', { class: 'switch' }, 'Time',
+        h('input', { type: 'time', class: 'time', value: reminder.time, onchange: e => { if (e.target.value) native.setReminder(true, e.target.value); } }))),
     h('section', { class: 'group' }, h('h2', {}, 'Your records'),
-      h('p', { class: 'muted' }, 'They live only on this phone. If you lose it or clear your browser, a backup file brings them back.'),
+      h('p', { class: 'muted' }, 'They live only on this phone. ' + (native ? 'If you lose it or remove the app, a backup file brings them back.' : 'If you lose it or clear your browser, a backup file brings them back.')),
       btn('Save a backup', backup), btn('Restore a backup', restore),
       btn('Delete everything', () => confirmSheet('Delete everything?', 'All your records on this phone will be gone for good. A backup file you saved will still work.', 'Delete everything', () => {
         tab = 'today'; shown = { left: null, level: 1 }; app.wipe();
@@ -266,6 +279,7 @@ const TABS = [['today', 'Today', todayView], ['friends', 'Friends', friendsView]
 function draw(hit) {
   const state = get(), old = root.querySelector('.view'), scroll = old?.dataset.tab === tab ? old.scrollTop : 0;
   drawnOn = today();
+  shareForecast();
   if (!state) { root.replaceChildren(setupView()); return; }
   if (today() >= state.period.payday) { root.replaceChildren(paydayView()); return; }
   const view = TABS.find(t => t[0] === tab)[2];
@@ -275,6 +289,37 @@ function draw(hit) {
   now.dataset.tab = tab;
   now.scrollTop = scroll;
 }
+
+/** Gives the Android widget and reminders the numbers for the days ahead, already worked out. */
+function shareForecast() {
+  if (!native) return;
+  const state = get();
+  native.saveForecast(JSON.stringify(state ? {
+    payday: state.period.payday,
+    days: forecast(state, today()).map(s => {
+      const w = words(s);
+      return { date: s.date, big: show(w.big), note: w.note[w.note.length - 1], level: Math.round(s.level * 100) };
+    }),
+  } : {}));
+}
+
+// Called by the Android app.
+globalThis.nativeToast = text => toast(text);
+globalThis.nativeRefresh = () => { if (!document.querySelector('dialog[open]')) draw(); };
+/** The phone's back button. Gives false when there is nothing left to go back from. */
+globalThis.nativeBack = () => {
+  const open = document.querySelector('dialog[open]');
+  if (open) { open.close(); return true; }
+  if (get() && tab !== 'today') { tab = 'today'; draw(); return true; }
+  return false;
+};
+globalThis.nativeOpen = kind => {
+  const state = get();
+  if (!state || today() >= state.period.payday || document.querySelector('dialog[open]')) return;
+  tab = 'today';
+  draw();
+  entrySheet(kind);
+};
 
 function sendCount() {
   const state = get();
@@ -294,4 +339,4 @@ app.onChange(draw);
 app.read();
 draw();
 sendCount();
-navigator.serviceWorker?.register('sw.js').catch(() => { /* the app still works, just not offline */ });
+if (!native) navigator.serviceWorker?.register('sw.js').catch(() => { /* the app still works, just not offline */ });

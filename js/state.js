@@ -1,6 +1,7 @@
 // The one copy of the app's state, and who needs to know when it changes.
 import * as store from './store.js';
 import { money } from './format.js';
+import { storage } from './native.js';
 
 let state = null, listener = () => {};
 export const status = { damaged: false, saved: true };
@@ -14,7 +15,7 @@ export function today() {
 }
 
 export function read() {
-  const got = store.load(localStorage);
+  const got = store.load(storage);
   state = got.state;
   status.damaged = got.damaged;
 }
@@ -23,18 +24,18 @@ export function read() {
 export function set(next, hit) {
   state = next;
   status.damaged = false;
-  status.saved = store.save(localStorage, next);
+  status.saved = store.save(storage, next);
   listener(hit);
 }
 /** Saves without redrawing. */
 export function setQuietly(next) {
   state = next;
-  status.saved = store.save(localStorage, next);
+  status.saved = store.save(storage, next);
 }
 
 export function wipe() {
-  localStorage.removeItem(store.KEY);
-  localStorage.removeItem(store.DAMAGED_KEY);
+  storage.removeItem(store.KEY);
+  storage.removeItem(store.DAMAGED_KEY);
   state = null;
   listener();
 }

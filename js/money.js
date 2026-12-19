@@ -82,6 +82,13 @@ export function summary(state, today) {
   };
 }
 
+/** What each day until payday looks like if nothing more is logged. Feeds the widget and reminders. */
+export function forecast(state, today) {
+  const days = [];
+  for (let date = today; date < state.period.payday; date = addDays(date, 1)) days.push({ date, ...summary(state, date) });
+  return days;
+}
+
 export function daysText(n) {
   if (n < 0.1) return 'under 0.1 days';
   const r = Math.round(n * 10) / 10;
